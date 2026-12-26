@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Admin — Painel por Filial</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; }
+        .card { transition: transform .15s, box-shadow .15s; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,.06); }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+<header class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-lg sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center flex-wrap gap-4">
+        <div class="flex items-center gap-3">
+            <i class="fas fa-chart-pie text-2xl"></i>
+            <div>
+                <h1 class="text-xl font-bold">Painel Super Admin</h1>
+                <p class="text-xs text-indigo-100">Estatísticas isoladas por filial</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+            <label class="text-sm font-medium">Filial:</label>
+            <select id="filialSelect"
+                class="bg-white text-slate-800 rounded-lg px-4 py-2 font-medium shadow-sm border-2 border-transparent focus:border-indigo-300 focus:outline-none">
+                <option value="">Selecione...</option>
+                {% for f in filiais %}
+                    <option value="{{ f.id }}" {% if f.id == filial_id %}selected{% endif %}>{{ f.nome }}</option>
+                {% endfor %}
+            </select>
+
+            <label class="text-sm font-medium ml-4">Período:</label>
+            <select id="periodoSelect"
+                class="bg-white text-slate-800 rounded-lg px-4 py-2 font-medium shadow-sm border-2 border-transparent focus:border-indigo-300 focus:outline-none">
+                <option value="7d">Últimos 7 dias</option>
+                <option value="30d" selected>Últimos 30 dias</option>
+                <option value="90d">Últimos 90 dias</option>
+                <option value="12m">Últimos 12 meses</option>
+                <option value="tudo">Tudo</option>
+            </select>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-6 py-8">
+
+    <!-- EMPTY STATE -->
+    <div id="emptyState" class="text-center py-24 {% if filial_id %}hidden{% endif %}">
+        <i class="fas fa-store-slash text-6xl text-slate-300 mb-4"></i>
+        <h2 class="text-2xl font-bold text-slate-600 mb-2">Selecione uma filial</h2>
+        <p class="text-slate-500">As estatísticas são exibidas separadamente — nunca misturadas.</p>
+    </div>
+
+    <div id="content" class="{% if not filial_id %}hidden{% endif %}">
+
+        <!-- Sub-header -->
+        <div class="mb-6 flex justify-between items-start flex-wrap gap-4">
+            <div>
+                <h2 id="filialNome" class="text-2xl font-bold text-slate-800"></h2>
+                <p id="filialEndereco" class="text-slate-500 text-sm"></p>
+            </div>
+            <div class="flex gap-2">
+                <div id="badgeAgend" class="hidden px-4 py-2 rounded-lg font-semibold text-sm"></div>
+                <div id="badgeReceita" class="hidden px-4 py-2 rounded-lg font-semibold text-sm"></div>
+            </div>
+        </div>
+
+        <!-- KPIs principais -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+            <div class="card bg-white rounded-xl shadow-sm p-5 border-l-4 border-indigo-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium uppercase tracking-wide">Agendamentos</p>
+                        <p id="kpiTotal" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+                    </div>
+                    <div class="bg-indigo-100 p-2.5 rounded-lg"><i class="fas fa-calendar-check text-indigo-600"></i></div>
+                </div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-5 border-l-4 border-emerald-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium uppercase tracking-wide">Receita</p>
+                        <p id="kpiReceita" class="text-2xl font-bold text-slate-800 mt-1">R$ 0</p>
+                    </div>
+                    <div class="bg-emerald-100 p-2.5 rounded-lg"><i class="fas fa-dollar-sign text-emerald-600"></i></div>
+                </div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-5 border-l-4 border-amber-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium uppercase tracking-wide">Ticket Médio</p>
+                        <p id="kpiTicket" class="text-2xl font-bold text-slate-800 mt-1">R$ 0</p>
+                    </div>
+                    <div class="bg-amber-100 p-2.5 rounded-lg"><i class="fas fa-receipt text-amber-600"></i></div>
+                </div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-5 border-l-4 border-blue-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium uppercase tracking-wide">Taxa de Conclusão</p>
+                        <p id="kpiTaxaConclusao" class="text-2xl font-bold text-slate-800 mt-1">0%</p>
+                    </div>
+                    <div class="bg-blue-100 p-2.5 rounded-lg"><i class="fas fa-check-circle text-blue-600"></i></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPIs secundários -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white rounded-lg shadow-sm p-4 flex items-center gap-3">
+                <div class="bg-purple-100 p-2 rounded-md"><i class="fas fa-users text-purple-600 text-sm"></i></div>
+                <div>
+                    <p class="text-xs text-slate-500">Clientes ativos</p>
+                    <p id="kpiClientes" class="text-lg font-bold text-slate-800">0</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-lg shadow-sm p-4 flex items-center gap-3">
+                <div class="bg-teal-100 p-2 rounded-md"><i class="fas fa-user-tie text-teal-600 text-sm"></i></div>
+                <div>
+                    <p class="text-xs text-slate-500">Profissionais</p>
+                    <p id="kpiProfs" class="text-lg font-bold text-slate-800">0</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-lg shadow-sm p-4 flex items-center gap-3">
+                <div class="bg-red-100 p-2 rounded-md"><i class="fas fa-times-circle text-red-600 text-sm"></i></div>
+                <div>
+                    <p class="text-xs text-slate-500">Cancelamento</p>
+                    <p id="kpiTaxaCancel" class="text-lg font-bold text-slate-800">0%</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-lg shadow-sm p-4 flex items-center gap-3">
+                <div class="bg-slate-100 p-2 rounded-md"><i class="fas fa-list text-slate-600 text-sm"></i></div>
+                <div>
+                    <p class="text-xs text-slate-500">Serviços ativos</p>
+                    <p id="kpiServicos" class="text-lg font-bold text-slate-800">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tendências 12m -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-1">Agendamentos — últimos 12 meses</h3>
+                <p class="text-xs text-slate-500 mb-4">Empilhado por status</p>
+                <div style="height:280px"><canvas id="chartAgMes"></canvas></div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-1">Receita — últimos 12 meses</h3>
+                <p class="text-xs text-slate-500 mb-4">Somente agendamentos concluídos</p>
+                <div style="height:280px"><canvas id="chartRecMes"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Distribuição + top -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-4">Distribuição por status</h3>
+                <div style="height:260px"><canvas id="chartStatus"></canvas></div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-6 lg:col-span-2">
+                <h3 class="font-semibold text-slate-800 mb-4">Top 5 serviços</h3>
+                <div style="height:260px"><canvas id="chartTopServicos"></canvas></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-4">Top 5 profissionais</h3>
+                <div style="height:280px"><canvas id="chartTopProfs"></canvas></div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-4">Agendamentos por dia da semana</h3>
+                <div style="height:280px"><canvas id="chartDiaSemana"></canvas></div>
+            </div>
+        </div>
+
+        <div class="card bg-white rounded-xl shadow-sm p-6 mb-6">
+            <h3 class="font-semibold text-slate-800 mb-1">Agendamentos por hora do dia</h3>
+            <p class="text-xs text-slate-500 mb-4">Útil para planejar escala de profissionais</p>
+            <div style="height:260px"><canvas id="chartHora"></canvas></div>
+        </div>
+
+        <!-- Tabelas -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-4">
+                    <i class="fas fa-clock text-indigo-500 mr-1"></i> Próximos agendamentos
+                </h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-left text-slate-500 text-xs uppercase">
+                                <th class="py-2 px-2">Data</th>
+                                <th class="py-2 px-2">Cliente</th>
+                                <th class="py-2 px-2">Serviço</th>
+                                <th class="py-2 px-2">Profissional</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaProximos"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card bg-white rounded-xl shadow-sm p-6">
+                <h3 class="font-semibold text-slate-800 mb-4">
+                    <i class="fas fa-history text-slate-500 mr-1"></i> Últimos agendamentos
+                </h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-left text-slate-500 text-xs uppercase">
+                                <th class="py-2 px-2">Data</th>
+                                <th class="py-2 px-2">Cliente</th>
+                                <th class="py-2 px-2">Serviço</th>
+                                <th class="py-2 px-2">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaUltimos"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script>
+const fmtBRL = v => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0);
+const fmtNum = v => new Intl.NumberFormat('pt-BR').format(v||0);
+const charts = {};
+
+const MESES_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const STATUS_LABEL = { completed: 'Concluído', cancelled: 'Cancelado', scheduled: 'Agendado' };
+const STATUS_COR = { completed: '#10b981', cancelled: '#ef4444', scheduled: '#6366f1' };
+
+const filialSel  = document.getElementById('filialSelect');
+const periodoSel = document.getElementById('periodoSelect');
+
+function atualizar() {
+    const fid = filialSel.value;
+    if (!fid) {
+        document.getElementById('emptyState').classList.remove('hidden');
+        document.getElementById('content').classList.add('hidden');
+        return;
+    }
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('content').classList.remove('hidden');
+    carregar(fid, periodoSel.value);
+}
+filialSel.addEventListener('change', atualizar);
+periodoSel.addEventListener('change', atualizar);
+
+async function carregar(fid, periodo) {
+    const r = await fetch(`/api/stats/${fid}?periodo=${periodo}`);
+    render(await r.json());
+}
+
+function renderChart(id, cfg) {
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart(document.getElementById(id), cfg);
+}
+
+function renderBadge(el, valor, sufixo='') {
+    if (valor === null || valor === undefined) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const positivo = valor >= 0;
+    el.className = `px-4 py-2 rounded-lg font-semibold text-sm ${positivo ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`;
+    el.innerHTML = `<i class="fas fa-arrow-${positivo ? 'up' : 'down'} mr-1"></i>${Math.abs(valor).toFixed(1)}% ${sufixo}`;
+}
+
+function render(d) {
+    // Header
+    document.getElementById('filialNome').textContent = d.filial.nome;
+    document.getElementById('filialEndereco').textContent = d.filial.endereco || '';
+
+    // KPIs
+    document.getElementById('kpiTotal').textContent        = fmtNum(d.kpis.total_agendamentos);
+    document.getElementById('kpiReceita').textContent      = fmtBRL(d.kpis.receita);
+    document.getElementById('kpiTicket').textContent       = fmtBRL(d.kpis.ticket_medio);
+    document.getElementById('kpiTaxaConclusao').textContent = d.kpis.taxa_conclusao.toFixed(1) + '%';
+    document.getElementById('kpiClientes').textContent     = fmtNum(d.kpis.clientes_ativos);
+    document.getElementById('kpiProfs').textContent        = fmtNum(d.kpis.profissionais_ativos);
+    document.getElementById('kpiTaxaCancel').textContent   = d.kpis.taxa_cancelamento.toFixed(1) + '%';
+    document.getElementById('kpiServicos').textContent     = fmtNum(d.kpis.servicos_cadastrados);
+
+    // Growth badges
+    renderBadge(document.getElementById('badgeAgend'), d.crescimento.agendamentos, 'agendamentos');
+    renderBadge(document.getElementById('badgeReceita'), d.crescimento.receita, 'receita');
+
+    // Chart: agendamentos por mês (stacked bar)
+    const labels12m = d.agendamentos_por_mes.map(r => {
+        const [ano, mes] = r.chave.split('-');
+        return `${MESES_PT[+mes-1]}/${ano.slice(2)}`;
+    });
+    renderChart('chartAgMes', {
+        type: 'bar',
+        data: {
+            labels: labels12m,
+            datasets: [
+                { label: 'Concluídos', data: d.agendamentos_por_mes.map(r => r.completed), backgroundColor: STATUS_COR.completed },
+                { label: 'Cancelados', data: d.agendamentos_por_mes.map(r => r.cancelled), backgroundColor: STATUS_COR.cancelled },
+                { label: 'Agendados',  data: d.agendamentos_por_mes.map(r => r.scheduled), backgroundColor: STATUS_COR.scheduled },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+        }
+    });
+
+    // Chart: receita por mês (line)
+    renderChart('chartRecMes', {
+        type: 'line',
+        data: {
+            labels: d.receita_por_mes.map(r => {
+                const [ano, mes] = r.chave.split('-');
+                return `${MESES_PT[+mes-1]}/${ano.slice(2)}`;
+            }),
+            datasets: [{
+                data: d.receita_por_mes.map(r => r.total),
+                borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,.1)',
+                tension: .4, fill: true, pointBackgroundColor: '#10b981'
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false },
+                tooltip: { callbacks: { label: c => fmtBRL(c.parsed.y) } } },
+            scales: { y: { beginAtZero: true,
+                ticks: { callback: v => 'R$ ' + (v/1000).toFixed(0) + 'k' } } }
+        }
+    });
+
+    // Chart: status doughnut
+    renderChart('chartStatus', {
+        type: 'doughnut',
+        data: {
+            labels: d.status_distribuicao.map(s => s.label),
+            datasets: [{
+                data: d.status_distribuicao.map(s => s.qtd),
+                backgroundColor: d.status_distribuicao.map(s => STATUS_COR[s.status]),
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false, cutout: '62%',
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+        }
+    });
+
+    // Chart: top serviços
+    renderChart('chartTopServicos', {
+        type: 'bar',
+        data: {
+            labels: d.top_servicos.map(s => s.nome),
+            datasets: [{
+                label: 'Agendamentos',
+                data: d.top_servicos.map(s => s.qtd),
+                backgroundColor: '#6366f1', borderRadius: 6
+            }]
+        },
+        options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: {
+                    afterLabel: c => 'Receita: ' + fmtBRL(d.top_servicos[c.dataIndex].receita)
+                } }
+            },
+            scales: { x: { beginAtZero: true } }
+        }
+    });
+
+    // Chart: top profissionais
+    renderChart('chartTopProfs', {
+        type: 'bar',
+        data: {
+            labels: d.top_profissionais.map(p => p.nome),
+            datasets: [{
+                label: 'Agendamentos',
+                data: d.top_profissionais.map(p => p.qtd),
+                backgroundColor: '#14b8a6', borderRadius: 6
+            }]
+        },
+        options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: {
+                    afterLabel: c => 'Receita: ' + fmtBRL(d.top_profissionais[c.dataIndex].receita)
+                } }
+            },
+            scales: { x: { beginAtZero: true } }
+        }
+    });
+
+    // Chart: dia da semana
+    renderChart('chartDiaSemana', {
+        type: 'bar',
+        data: {
+            labels: d.agendamentos_por_dia_semana.map(x => x.label),
+            datasets: [{
+                data: d.agendamentos_por_dia_semana.map(x => x.qtd),
+                backgroundColor: ['#94a3b8','#6366f1','#6366f1','#6366f1','#6366f1','#6366f1','#94a3b8'],
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    // Chart: hora do dia
+    renderChart('chartHora', {
+        type: 'bar',
+        data: {
+            labels: d.agendamentos_por_hora.map(h => `${String(h.hora).padStart(2,'0')}h`),
+            datasets: [{
+                data: d.agendamentos_por_hora.map(h => h.qtd),
+                backgroundColor: '#f59e0b', borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    // Tabelas
+    const tp = document.getElementById('tabelaProximos');
+    if (!d.proximos_agendamentos.length) {
+        tp.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400 text-sm">Nenhum agendamento futuro</td></tr>';
+    } else {
+        tp.innerHTML = d.proximos_agendamentos.map(a => `
+            <tr class="border-b border-slate-100 hover:bg-slate-50">
+                <td class="py-2 px-2 text-slate-600 whitespace-nowrap">${a.data_hora}</td>
+                <td class="py-2 px-2 text-slate-700">${a.cliente}</td>
+                <td class="py-2 px-2 text-slate-600">${a.servico}</td>
+                <td class="py-2 px-2 text-slate-500">${a.profissional}</td>
+            </tr>`).join('');
+    }
+
+    const tu = document.getElementById('tabelaUltimos');
+    if (!d.ultimos_agendamentos.length) {
+        tu.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400 text-sm">Nenhum agendamento no período</td></tr>';
+    } else {
+        tu.innerHTML = d.ultimos_agendamentos.map(a => `
+            <tr class="border-b border-slate-100 hover:bg-slate-50">
+                <td class="py-2 px-2 text-slate-600 whitespace-nowrap">${a.data_hora}</td>
+                <td class="py-2 px-2 text-slate-700">${a.cliente}</td>
+                <td class="py-2 px-2 text-slate-600">${a.servico}</td>
+                <td class="py-2 px-2">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-medium"
+                          style="background:${STATUS_COR[a.status]}20; color:${STATUS_COR[a.status]}">
+                        ${STATUS_LABEL[a.status]}
+                    </span>
+                </td>
+            </tr>`).join('');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', atualizar);
+</script>
+</body>
+</html>
