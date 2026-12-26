@@ -1,6 +1,7 @@
-"""Models SQLAlchemy — versão mínima funcional (completa depois)."""
+"""Models SQLAlchemy — espelha o schema real do MariaDB."""
 
 from flask_sqlalchemy import SQLAlchemy
+from flask_login import UserMixin
 
 db = SQLAlchemy()
 
@@ -77,3 +78,38 @@ class Agendamento(db.Model):
     profissional = db.relationship('Profissional')
     cliente      = db.relationship('Cliente')
     servico      = db.relationship('Servico')
+
+
+class Usuario(UserMixin, db.Model):
+    __tablename__ = 'usuarios'
+
+    id              = db.Column(db.Integer, primary_key=True)
+    email           = db.Column(db.String(100), nullable=False, unique=True)
+    senha_hash      = db.Column(db.String(255), nullable=False)
+    tipo            = db.Column(
+        db.Enum('super_admin', 'admin', 'profissional', 'cliente',
+                name='usuario_tipo'),
+        nullable=False,
+    )
+    filial_id       = db.Column(db.Integer, db.ForeignKey('filiais.id'),
+                                nullable=True, index=True)
+    profissional_id = db.Column(db.Integer,
+                                db.ForeignKey('profissionais.id'),
+                                nullable=True)
+    cliente_id      = db.Column(db.Integer,
+                                db.ForeignKey('clientes.id'),
+                                nullable=True)
+    ativo           = db.Column(db.Boolean, nullable=False, default=True)
+
+    filial = db.relationship('Filial')
+
+    # Flask-Login usa esta property — respeita a coluna 'ativo'
+    @property
+    def is_active(self):
+        return bool(self.ativo)
+
+    def get_id(self):
+        return str(self.id)
+
+    def __repr__(self):
+        return f'<Usuario {self.id} {self.email!r} tipo={self.tipo}>'

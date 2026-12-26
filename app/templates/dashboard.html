@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Super Admin — Painel por Filial</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -24,6 +25,7 @@
                 <p class="text-xs text-indigo-100">Estatísticas isoladas por filial</p>
             </div>
         </div>
+
         <div class="flex items-center gap-3 flex-wrap">
             <label class="text-sm font-medium">Filial:</label>
             <select id="filialSelect"
@@ -34,7 +36,7 @@
                 {% endfor %}
             </select>
 
-            <label class="text-sm font-medium ml-4">Período:</label>
+            <label class="text-sm font-medium ml-2">Período:</label>
             <select id="periodoSelect"
                 class="bg-white text-slate-800 rounded-lg px-4 py-2 font-medium shadow-sm border-2 border-transparent focus:border-indigo-300 focus:outline-none">
                 <option value="7d">Últimos 7 dias</option>
@@ -43,6 +45,19 @@
                 <option value="12m">Últimos 12 meses</option>
                 <option value="tudo">Tudo</option>
             </select>
+
+            <span class="text-indigo-100 text-xs ml-2 hidden md:inline">
+                <i class="fas fa-user mr-1"></i>{{ usuario.email if usuario else '' }}
+            </span>
+
+            <form method="POST" action="{{ url_for('main.logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit"
+                        class="bg-white/20 hover:bg-white/30 text-white text-sm
+                               px-3 py-2 rounded-lg transition font-medium">
+                    <i class="fas fa-sign-out-alt mr-1"></i>Sair
+                </button>
+            </form>
         </div>
     </div>
 </header>
@@ -58,7 +73,6 @@
 
     <div id="content" class="{% if not filial_id %}hidden{% endif %}">
 
-        <!-- Sub-header -->
         <div class="mb-6 flex justify-between items-start flex-wrap gap-4">
             <div>
                 <h2 id="filialNome" class="text-2xl font-bold text-slate-800"></h2>
@@ -254,7 +268,17 @@ filialSel.addEventListener('change', atualizar);
 periodoSel.addEventListener('change', atualizar);
 
 async function carregar(fid, periodo) {
-    const r = await fetch(`/api/stats/${fid}?periodo=${periodo}`);
+    const r = await fetch(`/api/stats/${fid}?periodo=${periodo}`, {
+        credentials: 'same-origin'
+    });
+    if (r.status === 401) {
+        window.location.href = '/login';
+        return;
+    }
+    if (!r.ok) {
+        console.error('Erro na API:', r.status);
+        return;
+    }
     render(await r.json());
 }
 
@@ -272,11 +296,9 @@ function renderBadge(el, valor, sufixo='') {
 }
 
 function render(d) {
-    // Header
     document.getElementById('filialNome').textContent = d.filial.nome;
     document.getElementById('filialEndereco').textContent = d.filial.endereco || '';
 
-    // KPIs
     document.getElementById('kpiTotal').textContent        = fmtNum(d.kpis.total_agendamentos);
     document.getElementById('kpiReceita').textContent      = fmtBRL(d.kpis.receita);
     document.getElementById('kpiTicket').textContent       = fmtBRL(d.kpis.ticket_medio);
@@ -286,11 +308,9 @@ function render(d) {
     document.getElementById('kpiTaxaCancel').textContent   = d.kpis.taxa_cancelamento.toFixed(1) + '%';
     document.getElementById('kpiServicos').textContent     = fmtNum(d.kpis.servicos_cadastrados);
 
-    // Growth badges
     renderBadge(document.getElementById('badgeAgend'), d.crescimento.agendamentos, 'agendamentos');
     renderBadge(document.getElementById('badgeReceita'), d.crescimento.receita, 'receita');
 
-    // Chart: agendamentos por mês (stacked bar)
     const labels12m = d.agendamentos_por_mes.map(r => {
         const [ano, mes] = r.chave.split('-');
         return `${MESES_PT[+mes-1]}/${ano.slice(2)}`;
@@ -312,7 +332,6 @@ function render(d) {
         }
     });
 
-    // Chart: receita por mês (line)
     renderChart('chartRecMes', {
         type: 'line',
         data: {
@@ -335,7 +354,6 @@ function render(d) {
         }
     });
 
-    // Chart: status doughnut
     renderChart('chartStatus', {
         type: 'doughnut',
         data: {
@@ -352,7 +370,6 @@ function render(d) {
         }
     });
 
-    // Chart: top serviços
     renderChart('chartTopServicos', {
         type: 'bar',
         data: {
@@ -375,7 +392,6 @@ function render(d) {
         }
     });
 
-    // Chart: top profissionais
     renderChart('chartTopProfs', {
         type: 'bar',
         data: {
@@ -398,7 +414,6 @@ function render(d) {
         }
     });
 
-    // Chart: dia da semana
     renderChart('chartDiaSemana', {
         type: 'bar',
         data: {
@@ -416,7 +431,6 @@ function render(d) {
         }
     });
 
-    // Chart: hora do dia
     renderChart('chartHora', {
         type: 'bar',
         data: {
@@ -433,7 +447,6 @@ function render(d) {
         }
     });
 
-    // Tabelas
     const tp = document.getElementById('tabelaProximos');
     if (!d.proximos_agendamentos.length) {
         tp.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400 text-sm">Nenhum agendamento futuro</td></tr>';
